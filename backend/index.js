@@ -50,7 +50,7 @@ const app = express()
 // ─────────────────────────────────────────────
 const envOrigins = (process.env.FRONT_END_URL || "")
   .split(",")
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ""))
   .filter(Boolean)
 
 const allowedOrigins = [
@@ -60,9 +60,18 @@ const allowedOrigins = [
   "http://localhost:5174",
 ]
 
+const corsOriginCheck = (origin, callback) => {
+  if (!origin) return callback(null, true)
+  const normalized = origin.replace(/\/+$/, "")
+  if (allowedOrigins.includes(normalized) || normalized.endsWith(".vercel.app")) {
+    return callback(null, true)
+  }
+  return callback(new Error(`CORS blocked for origin: ${origin}`))
+}
+
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: corsOriginCheck,
     methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true,
   })

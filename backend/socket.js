@@ -6,17 +6,29 @@ let io
 export const initSocket = (server) => {
   const envOrigins = (process.env.FRONT_END_URL || "")
     .split(",")
-    .map((o) => o.trim())
+    .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean)
+
+  const allowedSocketOrigins = [
+    ...envOrigins,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+  ]
 
   io = new Server(server, {
     cors: {
-      origin: [
-        ...envOrigins,
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-      ],
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true)
+        const normalized = origin.replace(/\/+$/, "")
+        if (
+          allowedSocketOrigins.includes(normalized) ||
+          normalized.endsWith(".vercel.app")
+        ) {
+          return callback(null, true)
+        }
+        return callback(new Error("Socket CORS blocked"))
+      },
       methods: ["GET", "POST"],
       credentials: true,
     },

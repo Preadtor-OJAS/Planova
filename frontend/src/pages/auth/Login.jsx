@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { useDispatch, useSelector } from "react-redux"
+import { useDispatch } from "react-redux"
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Loader2 } from "lucide-react"
 import AuthLayout from "../../components/AuthLayout"
 import { validateEmail } from "../../utils/helper"
@@ -22,8 +22,7 @@ const Login = () => {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState(null)
-
-  const { loading } = useSelector((state) => state.user)
+  const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -39,6 +38,7 @@ const Login = () => {
     }
 
     setError(null)
+    setSubmitting(true)
 
     try {
       dispatch(signInStart())
@@ -68,9 +68,16 @@ const Login = () => {
       }
     } catch (err) {
       const msg =
-        err.response?.data?.message || "Something went wrong. Please try again!"
+        err.response?.data?.message ||
+        (err.code === "ECONNABORTED"
+          ? "Server is waking up — please try again in a few seconds."
+          : !err.response
+          ? "Unable to reach the server. Please check your connection or backend URL."
+          : "Something went wrong. Please try again!")
       setError(msg)
       dispatch(signInFailure(msg))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -145,10 +152,10 @@ const Login = () => {
         <Button
           type="submit"
           size="lg"
-          disabled={loading}
+          disabled={submitting}
           className="w-full mt-2"
         >
-          {loading ? (
+          {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
               Signing in...

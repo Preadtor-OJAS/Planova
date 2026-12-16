@@ -17,13 +17,17 @@ export const connectSocket = () => {
     socket = null
   }
 
-  socket = io(
-    import.meta.env.VITE_API_URL?.replace("/api", "") || "http://127.0.0.1:3000",
-    {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    }
+  const rawApiUrl = (
+    import.meta.env.VITE_API_URL || "http://127.0.0.1:3000/api"
   )
+    .trim()
+    .replace(/\/+$/, "")
+  const socketBaseUrl = rawApiUrl.replace(/\/api$/, "")
+
+  socket = io(socketBaseUrl, {
+    auth: { token },
+    transports: ["websocket", "polling"],
+  })
 
   socket.on("connect", () => console.log("🔌 Socket connected"))
   socket.on("disconnect", () => console.log("🔌 Socket disconnected"))

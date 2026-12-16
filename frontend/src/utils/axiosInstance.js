@@ -1,11 +1,16 @@
 import axios from "axios"
 
-const BASE_URL =
+const rawApiUrl = (
   import.meta.env.VITE_API_URL || "http://127.0.0.1:3000/api"
+)
+  .trim()
+  .replace(/\/+$/, "")
+
+const BASE_URL = rawApiUrl.endsWith("/api") ? rawApiUrl : `${rawApiUrl}/api`
 
 const axiosInstance = axios.create({
   baseURL: BASE_URL,
-  timeout: 10000,
+  timeout: 45000,
   withCredentials: true,
 })
 
