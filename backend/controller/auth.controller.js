@@ -1,4 +1,6 @@
 import User from "../models/user.model.js"
+import Upload from "../models/upload.model.js"
+import { buildUploadFilename } from "../utils/multer.js"
 import bcryptjs from "bcryptjs"
 import { errorHandler } from "../utils/error.js"
 import jwt from "jsonwebtoken"
@@ -141,9 +143,19 @@ export const uploadImage = async (req, res, next) => {
       return next(errorHandler(400, "No file uploaded"))
     }
 
-    const imageUrl = `${req.protocol}://${req.get("host")}/uploads/${
-      req.file.filename
-    }`
+    const filename = buildUploadFilename(req.file.originalname)
+    await Upload.create({
+      filename,
+      originalName: req.file.originalname,
+      contentType: req.file.mimetype || "image/png",
+      size: req.file.size,
+      data: req.file.buffer,
+      uploadedBy: req.user?.id || null,
+    })
+
+    const protocol =
+      req.headers["x-forwarded-proto"]?.split(",")[0]?.trim() || req.protocol
+    const imageUrl = `${protocol}://${req.get("host")}/uploads/${filename}`
 
     res.status(200).json({ imageUrl })
   } catch (error) {

@@ -19,7 +19,8 @@ import paymentRoute from "./routes/payment.route.js"
 import notificationRoute from "./routes/notification.route.js"
 import messageRoute from "./routes/message.route.js"
 
-import upload from "./utils/multer.js"
+import upload, { buildUploadFilename } from "./utils/multer.js"
+import Upload from "./models/upload.model.js"
 import { verifyToken } from "./utils/verifyUser.js"
 import { initSocket } from "./socket.js"
 import { checkDeadlines } from "./utils/deadlineChecker.js"
@@ -44,6 +45,7 @@ mongoose
   .catch((err) => console.log("❌ DB Error:", err))
 
 const app = express()
+app.set("trust proxy", 1)
 
 // ─────────────────────────────────────────────
 // 🌐 CORS
@@ -110,7 +112,7 @@ app.use("/api/messages", messageRoute)
 // ─────────────────────────────────────────────
 // 📁 File Upload Route
 // ─────────────────────────────────────────────
-app.post("/api/upload", verifyToken, upload.single("file"), (req, res) => {
+app.post("/api/upload", verifyToken, upload.single("file"), async (req, res) => {
   try {
     if (!req.file) {
       return res
@@ -118,12 +120,22 @@ app.post("/api/upload", verifyToken, upload.single("file"), (req, res) => {
         .json({ success: false, message: "No file provided" })
     }
 
-    const filePath = `/uploads/${req.file.filename}`
+    const filename = buildUploadFilename(req.file.originalname)
+    await Upload.create({
+      filename,
+      originalName: req.file.originalname,
+      contentType: req.file.mimetype || "application/octet-stream",
+      size: req.file.size,
+      data: req.file.buffer,
+      uploadedBy: req.user?.id || null,
+    })
+
+    const filePath = `/uploads/${filename}`
 
     res.status(200).json({
       success: true,
       filePath,
-      filename: req.file.filename,
+      filename,
       originalName: req.file.originalname,
       size: req.file.size,
     })
@@ -138,8 +150,29 @@ app.post("/api/upload", verifyToken, upload.single("file"), (req, res) => {
 })
 
 // ─────────────────────────────────────────────
-// 📂 Static Uploads Folder
+// 📂 Serve Uploaded Files (MongoDB + local disk fallback)
 // ─────────────────────────────────────────────
+app.get("/uploads/:filename", async (req, res, next) => {
+  try {
+    const fileDoc = await Upload.findOne({ filename: req.params.filename })
+    if (!fileDoc) {
+      return next()
+    }
+
+    const safeName = (fileDoc.originalName || fileDoc.filename).replace(
+      /["\r\n]/g,
+      "_"
+    )
+    res.set("Content-Type", fileDoc.contentType || "application/octet-stream")
+    res.set("Content-Disposition", `inline; filename="${safeName}"`)
+    res.set("Cache-Control", "public, max-age=31536000, immutable")
+    res.set("Cross-Origin-Resource-Policy", "cross-origin")
+    return res.send(fileDoc.data)
+  } catch (error) {
+    next(error)
+  }
+})
+
 app.use("/uploads", express.static(path.join(__dirname, "uploads")))
 
 // ─────────────────────────────────────────────
@@ -147,7 +180,7 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")))
 // ─────────────────────────────────────────────
 app.use((err, req, res, next) => {
   if (err.name === "MulterError") {
-    if (err.code === "FILE_TOO_LARGE") {
+    if (err.code === "LIMIT_FILE_SIZE" || err.code === "FILE_TOO_LARGE") {
       return res.status(413).json({
         success: false,
         message: "File size exceeds 10MB limit",

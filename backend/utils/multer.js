@@ -1,25 +1,12 @@
 import multer from "multer"
-import fs from "fs"
-import path from "path"
 
-// Ensure uploads directory exists
-const uploadsDir = "uploads"
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true })
+// Use memory storage so files can be persisted in MongoDB across ephemeral deploys
+const storage = multer.memoryStorage()
+
+export function buildUploadFilename(originalname = "file") {
+  const sanitized = String(originalname).replace(/[^a-zA-Z0-9.-]/g, "_")
+  return `${Date.now()}-${sanitized}`
 }
-
-// Configure storage
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir)
-  },
-  filename: (req, file, cb) => {
-    // Sanitize filename and add timestamp to avoid conflicts
-    const sanitized = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_")
-    const timestamp = Date.now()
-    cb(null, `${timestamp}-${sanitized}`)
-  },
-})
 
 // File filter - allow common document and image types
 const fileFilter = (req, file, cb) => {
