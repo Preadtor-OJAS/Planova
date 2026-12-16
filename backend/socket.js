@@ -4,10 +4,15 @@ import jwt from "jsonwebtoken"
 let io
 
 export const initSocket = (server) => {
+  const envOrigins = (process.env.FRONT_END_URL || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean)
+
   io = new Server(server, {
     cors: {
       origin: [
-        process.env.FRONT_END_URL || "http://localhost:5173",
+        ...envOrigins,
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",

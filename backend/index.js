@@ -48,10 +48,16 @@ const app = express()
 // ─────────────────────────────────────────────
 // 🌐 CORS
 // ─────────────────────────────────────────────
+const envOrigins = (process.env.FRONT_END_URL || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean)
+
 const allowedOrigins = [
-  process.env.FRONT_END_URL || "http://localhost:5174",
+  ...envOrigins,
   "http://localhost:5173",
   "http://127.0.0.1:5173",
+  "http://localhost:5174",
 ]
 
 app.use(
