@@ -62,6 +62,11 @@ const taskSchema = new mongoose.Schema(
   { timestamps: true }
 )
 
+taskSchema.index({ createdBy: 1, order: 1 })
+taskSchema.index({ assignedTo: 1, order: 1 })
+taskSchema.index({ status: 1, dueDate: 1 })
+taskSchema.index({ createdAt: -1 })
+
 const Task = mongoose.model("Task", taskSchema)
 
 export default Task

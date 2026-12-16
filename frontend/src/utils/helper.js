@@ -11,8 +11,22 @@ export const removeTaskFromColumns = (columns, taskId) => ({
 })
 
 export const upsertTaskInColumns = (columns, task) => {
+  const targetCol = columns[task.status] ? task.status : "todo"
+  const existingIndex = (columns[targetCol] || []).findIndex(
+    (t) => t._id === task._id
+  )
+
+  if (existingIndex !== -1) {
+    // Update in place so cards never jump/glitch to the bottom after drag
+    return {
+      ...columns,
+      [targetCol]: columns[targetCol].map((t) =>
+        t._id === task._id ? task : t
+      ),
+    }
+  }
+
   const cleaned = removeTaskFromColumns(columns, task._id)
-  const targetCol = cleaned[task.status] ? task.status : "todo"
   return {
     ...cleaned,
     [targetCol]: [...cleaned[targetCol], task],

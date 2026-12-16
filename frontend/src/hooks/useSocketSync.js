@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react"
 import { getSocket } from "../utils/socket"
 
 /**
- * Subscribe to real-time Socket.io events without stale closures or
- * clobbering other components' listeners for the same event.
+ * Subscribe to real-time Socket.io events without stale closures,
+ * listener clobbering, or duplicate initial-connect refetches.
  */
 export const useSocketSync = (handlers) => {
   const handlersRef = useRef(handlers)
@@ -14,9 +14,14 @@ export const useSocketSync = (handlers) => {
     const socket = getSocket()
     if (!socket) return
 
+    const mountedAt = Date.now()
     const wrapped = {}
+
     Object.keys(handlersRef.current).forEach((event) => {
       wrapped[event] = (...args) => {
+        if (event === "connect" && Date.now() - mountedAt < 2000) {
+          return
+        }
         handlersRef.current[event]?.(...args)
       }
       socket.on(event, wrapped[event])

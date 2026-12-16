@@ -10,10 +10,12 @@ import { Input } from "../../components/ui/Input"
 import { Skeleton } from "../../components/ui/Skeleton"
 import { EmptyState } from "../../components/ui/EmptyState"
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog"
+import { getCached, setCached } from "../../utils/cache"
 
 const ManageUsers = () => {
-  const [allUsers, setAllUsers] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cached = getCached("admin-users")
+  const [allUsers, setAllUsers] = useState(cached || [])
+  const [loading, setLoading] = useState(!cached)
   const [search, setSearch] = useState("")
   const [userToRemove, setUserToRemove] = useState(null)
   const [removing, setRemoving] = useState(false)
@@ -22,7 +24,9 @@ const ManageUsers = () => {
     if (!silent) setLoading(true)
     try {
       const response = await axiosInstance.get("/users/get-users")
-      setAllUsers(Array.isArray(response.data) ? response.data : [])
+      const list = Array.isArray(response.data) ? response.data : []
+      setCached("admin-users", list)
+      setAllUsers(list)
     } catch (error) {
       console.log("Error fetching users:", error)
       if (!silent) toast.error("Failed to load team members")
@@ -30,6 +34,10 @@ const ManageUsers = () => {
       if (!silent) setLoading(false)
     }
   }
+
+  useEffect(() => {
+    getAllUsers(Boolean(cached))
+  }, [])
 
   const handleDownloadReport = async () => {
     try {
@@ -56,7 +64,11 @@ const ManageUsers = () => {
     setRemoving(true)
     try {
       await axiosInstance.delete(`/users/${userToRemove._id}`)
-      setAllUsers((prev) => prev.filter((u) => u._id !== userToRemove._id))
+      setAllUsers((prev) => {
+        const next = prev.filter((u) => u._id !== userToRemove._id)
+        setCached("admin-users", next)
+        return next
+      })
       toast.success(`${userToRemove.name} removed from workspace`)
       setUserToRemove(null)
     } catch (error) {
@@ -67,10 +79,6 @@ const ManageUsers = () => {
       setRemoving(false)
     }
   }
-
-  useEffect(() => {
-    getAllUsers(false)
-  }, [])
 
   useSocketSync({
     users_updated: () => getAllUsers(true),

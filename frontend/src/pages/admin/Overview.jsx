@@ -33,6 +33,7 @@ import { PriorityBadge, RiskBadge, StatusBadge } from "../../components/ui/Badge
 import AvatarGroup from "../../components/AvatarGroup"
 import { DashboardSkeleton } from "../../components/ui/Skeleton"
 import { EmptyState } from "../../components/ui/EmptyState"
+import { getCached, setCached } from "../../utils/cache"
 
 const PRIORITY_COLORS = { Low: "#10B981", Medium: "#F59E0B", High: "#EF4444" }
 
@@ -55,11 +56,12 @@ const StatCard = ({ label, value, accent, icon: Icon, iconTone }) => (
 )
 
 const Overview = () => {
-  const [stats, setStats] = useState(null)
-  const [analytics, setAnalytics] = useState(null)
-  const [tasks, setTasks] = useState([])
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cached = getCached("admin-overview")
+  const [stats, setStats] = useState(cached?.stats || null)
+  const [analytics, setAnalytics] = useState(cached?.analytics || null)
+  const [tasks, setTasks] = useState(cached?.tasks || [])
+  const [users, setUsers] = useState(cached?.users || [])
+  const [loading, setLoading] = useState(!cached)
   const [editTask, setEditTask] = useState(null)
 
   const [filters, setFilters] = useState({
@@ -72,11 +74,13 @@ const Overview = () => {
   const fetchStats = async () => {
     const res = await axiosInstance.get("/overview/stats")
     setStats(res.data)
+    return res.data
   }
 
   const fetchAnalytics = async () => {
     const res = await axiosInstance.get("/overview/analytics")
     setAnalytics(res.data)
+    return res.data
   }
 
   const fetchTasks = useCallback(
@@ -86,26 +90,31 @@ const Overview = () => {
         if (v && v !== "all") params.append(k, v)
       })
       const res = await axiosInstance.get(`/overview/tasks?${params.toString()}`)
-      setTasks(res.data.tasks || [])
+      const list = res.data.tasks || []
+      setTasks(list)
+      return list
     },
     [filters]
   )
 
   const fetchUsers = async () => {
     const res = await axiosInstance.get("/users/get-users")
-    setUsers(Array.isArray(res.data) ? res.data : [])
+    const list = Array.isArray(res.data) ? res.data : []
+    setUsers(list)
+    return list
   }
 
   useEffect(() => {
     const init = async () => {
-      setLoading(true)
+      if (!cached) setLoading(true)
       try {
-        await Promise.all([
+        const [s, a, t, u] = await Promise.all([
           fetchStats(),
           fetchAnalytics(),
           fetchTasks(),
           fetchUsers(),
         ])
+        setCached("admin-overview", { stats: s, analytics: a, tasks: t, users: u })
       } catch (e) {
         console.error("Overview load error:", e)
       } finally {

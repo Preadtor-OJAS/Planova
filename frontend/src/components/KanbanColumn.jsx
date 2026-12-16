@@ -37,7 +37,7 @@ const KanbanColumn = ({ id, children, count }) => {
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col rounded-2xl border transition-all duration-150 min-h-[520px] ${
+      className={`flex flex-col rounded-2xl border transition-colors duration-150 min-h-[520px] ${
         isOver
           ? `bg-indigo-50/40 dark:bg-indigo-500/5 ring-2 ${meta.ring}`
           : "bg-slate-100/70 dark:bg-slate-900/60 border-slate-200/80 dark:border-slate-800"

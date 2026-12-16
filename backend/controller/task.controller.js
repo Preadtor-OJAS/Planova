@@ -70,52 +70,31 @@ export const createTask = async (req, res, next) => {
 export const getTasks = async (req, res, next) => {
   try {
     const { status } = req.query
+    const scopeFilter =
+      req.user.role === "admin"
+        ? { createdBy: req.user.id }
+        : { assignedTo: req.user.id }
 
-    let filter = {}
-    if (status) {
-      filter.status = status
-    }
+    const queryFilter = status ? { ...scopeFilter, status } : scopeFilter
 
-    let tasks
+    const [rawTasks, allTasks, pendingTasks, inProgressTasks, completedTasks] =
+      await Promise.all([
+        Task.find(queryFilter)
+          .sort({ order: 1 })
+          .populate("assignedTo", "name email profileImageUrl")
+          .lean(),
+        Task.countDocuments(scopeFilter),
+        Task.countDocuments({ status: "todo", ...scopeFilter }),
+        Task.countDocuments({ status: "in-progress", ...scopeFilter }),
+        Task.countDocuments({ status: "done", ...scopeFilter }),
+      ])
 
-    if (req.user.role === "admin") {
-      tasks = await Task.find({ ...filter, createdBy: req.user.id })
-        .sort({ order: 1 })
-        .populate("assignedTo", "name email profileImageUrl")
-    } else {
-      tasks = await Task.find({ ...filter, assignedTo: req.user.id })
-        .sort({ order: 1 })
-        .populate("assignedTo", "name email profileImageUrl")
-    }
-
-    tasks = await Promise.all(
-      tasks.map(async (task) => {
-        const completedCount = task.todoChecklist.filter(
-          (item) => item.completed
-        ).length
-        return { ...task._doc, completedTodoCount: completedCount }
-      })
-    )
-
-    // Status summary counts
-    const allTasks = await Task.countDocuments(
-      req.user.role === "admin" ? { createdBy: req.user.id } : { assignedTo: req.user.id }
-    )
-
-    const pendingTasks = await Task.countDocuments({
-      status: "todo",
-      ...(req.user.role === "admin" ? { createdBy: req.user.id } : { assignedTo: req.user.id }),
-    })
-
-    const inProgressTasks = await Task.countDocuments({
-      status: "in-progress",
-      ...(req.user.role === "admin" ? { createdBy: req.user.id } : { assignedTo: req.user.id }),
-    })
-
-    const completedTasks = await Task.countDocuments({
-      status: "done",
-      ...(req.user.role === "admin" ? { createdBy: req.user.id } : { assignedTo: req.user.id }),
-    })
+    const tasks = rawTasks.map((task) => ({
+      ...task,
+      completedTodoCount: (task.todoChecklist || []).filter(
+        (item) => item.completed
+      ).length,
+    }))
 
     res.status(200).json({
       tasks,
@@ -400,54 +379,68 @@ export const updateTaskStatusAndOrder = async (req, res, next) => {
   }
 }
 
+const buildDashboardResponse = async (matchFilter = {}) => {
+  const now = new Date()
+  const [overdueTasks, taskDistributionRaw, taskPriorityLevelRaw, recentTasks] =
+    await Promise.all([
+      Task.countDocuments({
+        ...matchFilter,
+        status: { $ne: "done" },
+        dueDate: { $lt: now },
+      }),
+      Task.aggregate([
+        ...(Object.keys(matchFilter).length ? [{ $match: matchFilter }] : []),
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      Task.aggregate([
+        ...(Object.keys(matchFilter).length ? [{ $match: matchFilter }] : []),
+        { $group: { _id: "$priority", count: { $sum: 1 } } },
+      ]),
+      Task.find(matchFilter)
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .select("title status priority dueDate createdAt")
+        .lean(),
+    ])
+
+  const taskStatuses = ["todo", "in-progress", "done"]
+  const taskDistribution = taskStatuses.reduce((acc, status) => {
+    const key = status.replace(/-/g, "")
+    acc[key] =
+      taskDistributionRaw.find((item) => item._id === status)?.count || 0
+    return acc
+  }, {})
+
+  const totalTasks =
+    taskDistribution.todo +
+    taskDistribution.inprogress +
+    taskDistribution.done
+  taskDistribution["All"] = totalTasks
+
+  const taskPriorities = ["Low", "Medium", "High"]
+  const taskPriorityLevel = taskPriorities.reduce((acc, priority) => {
+    acc[priority] =
+      taskPriorityLevelRaw.find((item) => item._id === priority)?.count || 0
+    return acc
+  }, {})
+
+  return {
+    statistics: {
+      totalTasks,
+      pendingTasks: taskDistribution.todo,
+      completedTasks: taskDistribution.done,
+      overdueTasks,
+    },
+    charts: { taskDistribution, taskPriorityLevel },
+    recentTasks,
+  }
+}
+
 /* ===================== ADMIN DASHBOARD DATA ===================== */
 export const getDashboardData = async (req, res, next) => {
   try {
-    const totalTasks     = await Task.countDocuments()
-    const pendingTasks   = await Task.countDocuments({ status: "todo" })
-    const completedTasks = await Task.countDocuments({ status: "done" })
-    const overdueTasks   = await Task.countDocuments({
-      status: { $ne: "done" },
-      dueDate: { $lt: new Date() },
-    })
-
-    const taskStatuses = ["todo", "in-progress", "done"]
-
-    const taskDistributionRaw = await Task.aggregate([
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ])
-
-    const taskDistribution = taskStatuses.reduce((acc, status) => {
-      const key = status.replace(/-/g, "")
-      acc[key] =
-        taskDistributionRaw.find((item) => item._id === status)?.count || 0
-      return acc
-    }, {})
-
-    taskDistribution["All"] = totalTasks
-
-    const taskPriorities = ["Low", "Medium", "High"]
-
-    const taskPriorityLevelRaw = await Task.aggregate([
-      { $group: { _id: "$priority", count: { $sum: 1 } } },
-    ])
-
-    const taskPriorityLevel = taskPriorities.reduce((acc, priority) => {
-      acc[priority] =
-        taskPriorityLevelRaw.find((item) => item._id === priority)?.count || 0
-      return acc
-    }, {})
-
-    const recentTasks = await Task.find()
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .select("title status priority dueDate createdAt")
-
-    res.status(200).json({
-      statistics: { totalTasks, pendingTasks, completedTasks, overdueTasks },
-      charts: { taskDistribution, taskPriorityLevel },
-      recentTasks,
-    })
+    const payload = await buildDashboardResponse({})
+    res.status(200).json(payload)
   } catch (error) {
     next(error)
   }
@@ -456,57 +449,9 @@ export const getDashboardData = async (req, res, next) => {
 /* ===================== USER DASHBOARD DATA ===================== */
 export const userDashboardData = async (req, res, next) => {
   try {
-    const userId       = req.user.id
-    const userObjectId = new mongoose.Types.ObjectId(userId)
-
-    const totalTasks     = await Task.countDocuments({ assignedTo: userId })
-    const pendingTasks   = await Task.countDocuments({ assignedTo: userId, status: "todo" })
-    const completedTasks = await Task.countDocuments({ assignedTo: userId, status: "done" })
-    const overdueTasks   = await Task.countDocuments({
-      assignedTo: userId,
-      status: { $ne: "done" },
-      dueDate: { $lt: new Date() },
-    })
-
-    const taskStatuses = ["todo", "in-progress", "done"]
-
-    const taskDistributionRaw = await Task.aggregate([
-      { $match: { assignedTo: userObjectId } },
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ])
-
-    const taskDistribution = taskStatuses.reduce((acc, status) => {
-      const key = status.replace(/-/g, "")
-      acc[key] =
-        taskDistributionRaw.find((item) => item._id === status)?.count || 0
-      return acc
-    }, {})
-
-    taskDistribution["All"] = totalTasks
-
-    const taskPriorities = ["Low", "Medium", "High"]
-
-    const taskPriorityLevelRaw = await Task.aggregate([
-      { $match: { assignedTo: userObjectId } },
-      { $group: { _id: "$priority", count: { $sum: 1 } } },
-    ])
-
-    const taskPriorityLevel = taskPriorities.reduce((acc, priority) => {
-      acc[priority] =
-        taskPriorityLevelRaw.find((item) => item._id === priority)?.count || 0
-      return acc
-    }, {})
-
-    const recentTasks = await Task.find({ assignedTo: userObjectId })
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .select("title status priority dueDate createdAt")
-
-    res.status(200).json({
-      statistics: { totalTasks, pendingTasks, completedTasks, overdueTasks },
-      charts: { taskDistribution, taskPriorityLevel },
-      recentTasks,
-    })
+    const userObjectId = new mongoose.Types.ObjectId(req.user.id)
+    const payload = await buildDashboardResponse({ assignedTo: userObjectId })
+    res.status(200).json(payload)
   } catch (error) {
     next(error)
   }

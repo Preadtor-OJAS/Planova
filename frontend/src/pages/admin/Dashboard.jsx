@@ -23,6 +23,7 @@ import { Button } from "../../components/ui/Button"
 import { PriorityBadge } from "../../components/ui/Badge"
 import { DashboardSkeleton } from "../../components/ui/Skeleton"
 import { EmptyState } from "../../components/ui/EmptyState"
+import { getCached, setCached } from "../../utils/cache"
 
 // Consistent status colors: Pending (Amber), In Progress (Blue), Completed (Green)
 const STATUS_COLORS = ["#F59E0B", "#3B82F6", "#10B981"]
@@ -54,10 +55,25 @@ const Dashboard = () => {
   const navigate = useNavigate()
   const { currentUser } = useSelector((state) => state.user)
 
-  const [dashboardData, setDashboardData] = useState(null)
-  const [pieChartData, setPieChartData] = useState([])
-  const [barChartData, setBarChartData] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cached = getCached("admin-dashboard")
+  const [dashboardData, setDashboardData] = useState(cached || null)
+  const [pieChartData, setPieChartData] = useState(() => {
+    const dist = cached?.charts?.taskDistribution || {}
+    return [
+      { status: "Pending", count: dist?.todo || 0 },
+      { status: "In Progress", count: dist?.inprogress || 0 },
+      { status: "Completed", count: dist?.done || 0 },
+    ]
+  })
+  const [barChartData, setBarChartData] = useState(() => {
+    const prio = cached?.charts?.taskPriorityLevel || {}
+    return [
+      { priority: "Low", count: prio?.Low || 0 },
+      { priority: "Medium", count: prio?.Medium || 0 },
+      { priority: "High", count: prio?.High || 0 },
+    ]
+  })
+  const [loading, setLoading] = useState(!cached)
   const [error, setError] = useState("")
 
   const prepareChartData = (data) => {
@@ -83,6 +99,7 @@ const Dashboard = () => {
     try {
       const response = await axiosInstance.get("/tasks/dashboard-data")
       if (response.data) {
+        setCached("admin-dashboard", response.data)
         setDashboardData(response.data)
         prepareChartData(response.data?.charts || null)
       }
@@ -95,7 +112,7 @@ const Dashboard = () => {
   }
 
   useEffect(() => {
-    getDashboardData(false)
+    getDashboardData(Boolean(cached))
   }, [])
 
   useSocketSync({

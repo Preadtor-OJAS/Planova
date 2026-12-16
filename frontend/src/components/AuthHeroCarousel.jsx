@@ -42,6 +42,13 @@ const AuthHeroCarousel = () => {
   const [isPaused, setIsPaused] = useState(false)
 
   useEffect(() => {
+    SLIDES.forEach((s) => {
+      const img = new Image()
+      img.src = s.image
+    })
+  }, [])
+
+  useEffect(() => {
     if (isPaused) return
     const timer = setInterval(() => {
       setDirection(1)
@@ -75,10 +82,10 @@ const AuthHeroCarousel = () => {
           <motion.div
             key={current.id}
             custom={direction}
-            initial={{ opacity: 0, x: direction * 24 }}
+            initial={{ opacity: 0, x: direction * 18 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: direction * -24 }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
+            exit={{ opacity: 0, x: direction * -18 }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
             className="w-full flex flex-col items-center text-center"
           >
             {/* Actual HTML Heading & Description */}

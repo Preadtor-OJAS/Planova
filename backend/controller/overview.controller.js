@@ -25,24 +25,20 @@ export const getOverviewStats = async (req, res, next) => {
     // For admins, show all tasks; for regular users, show tasks assigned to them
     const filter = req.user.role === "admin" ? {} : { assignedTo: req.user.id }
 
-    // Count all tasks
-    const totalTasks = await Task.countDocuments(filter)
-
-    // Count completed (status === "done")
-    const completedTasks = await Task.countDocuments({ status: "done", ...filter })
-
-    // Count pending (todo + in-progress)
-    const pendingTasks = await Task.countDocuments({
-      status: { $in: ["todo", "in-progress"] },
-      ...filter,
-    })
-
-    // Overdue = deadline passed AND not completed
-    const overdueTasks = await Task.countDocuments({
-      status: { $ne: "done" },
-      dueDate: { $lt: now },
-      ...filter,
-    })
+    const [totalTasks, completedTasks, pendingTasks, overdueTasks] =
+      await Promise.all([
+        Task.countDocuments(filter),
+        Task.countDocuments({ status: "done", ...filter }),
+        Task.countDocuments({
+          status: { $in: ["todo", "in-progress"] },
+          ...filter,
+        }),
+        Task.countDocuments({
+          status: { $ne: "done" },
+          dueDate: { $lt: now },
+          ...filter,
+        }),
+      ])
 
     res.status(200).json({
       totalTasks,
@@ -68,25 +64,29 @@ export const getOverviewAnalytics = async (req, res, next) => {
     // For admins, show all tasks; for regular users, show tasks assigned to them
     const filter = req.user.role === "admin" ? {} : { assignedTo: req.user.id }
 
-    const completedPerDay = await Task.aggregate([
-      {
-        // Only tasks that are done and updated within last 7 days
-        $match: {
-          status: "done",
-          updatedAt: { $gte: sevenDaysAgo },
-          ...filter,
-        },
-      },
-      {
-        // Group by date (YYYY-MM-DD string)
-        $group: {
-          _id: {
-            $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" },
+    const [completedPerDay, priorityRaw] = await Promise.all([
+      Task.aggregate([
+        {
+          $match: {
+            status: "done",
+            updatedAt: { $gte: sevenDaysAgo },
+            ...filter,
           },
-          count: { $sum: 1 },
         },
-      },
-      { $sort: { _id: 1 } }, // sort oldest to newest
+        {
+          $group: {
+            _id: {
+              $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" },
+            },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Task.aggregate([
+        { $match: filter },
+        { $group: { _id: "$priority", count: { $sum: 1 } } },
+      ]),
     ])
 
     // Build a full 7-day array (fill missing days with 0)
@@ -94,16 +94,10 @@ export const getOverviewAnalytics = async (req, res, next) => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date()
       d.setDate(d.getDate() - i)
-      const label = d.toISOString().split("T")[0]       // "2025-04-15"
+      const label = d.toISOString().split("T")[0]
       const found = completedPerDay.find((x) => x._id === label)
       last7Days.push({ date: label, completed: found ? found.count : 0 })
     }
-
-    // --- Priority distribution ---
-    const priorityRaw = await Task.aggregate([
-      { $match: filter },
-      { $group: { _id: "$priority", count: { $sum: 1 } } },
-    ])
 
     const priorityDistribution = ["Low", "Medium", "High"].map((p) => ({
       priority: p,

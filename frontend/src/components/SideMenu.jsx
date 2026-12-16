@@ -6,6 +6,7 @@ import axiosInstance from "../utils/axiosInstance"
 import { signOutSuccess } from "../redux/slice/userSlice"
 import { SIDE_MENU_DATA, USER_SIDE_MENU_DATA } from "../utils/data"
 import { disconnectSocket } from "../utils/socket"
+import { clearCache } from "../utils/cache"
 import BrandLogo from "./ui/BrandLogo"
 import { UserAvatar } from "./ui/Avatar"
 import { cn } from "../utils/cn"
@@ -31,6 +32,7 @@ const SideMenu = ({
       console.log(error)
     } finally {
       disconnectSocket()
+      clearCache()
       localStorage.removeItem("token")
       dispatch(signOutSuccess())
       onNavigate?.()

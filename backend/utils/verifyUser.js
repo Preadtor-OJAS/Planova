@@ -60,8 +60,6 @@ export const verifyToken = (req, res, next) => {
       token = req.cookies.access_token
     }
 
-    console.log("FINAL TOKEN:", token) // ✅ DEBUG
-
     if (!token) {
       return next(errorHandler(401, "Unauthorized - No Token"))
     }

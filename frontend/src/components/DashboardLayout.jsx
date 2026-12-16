@@ -6,6 +6,7 @@ import toast from "react-hot-toast"
 import Navbar from "./Navbar"
 import SideMenu from "./SideMenu"
 import { connectSocket, disconnectSocket } from "../utils/socket"
+import { clearCache } from "../utils/cache"
 import { useSocketSync } from "../hooks/useSocketSync"
 import { signOutSuccess } from "../redux/slice/userSlice"
 
@@ -25,6 +26,7 @@ const DashboardLayout = ({ children, activeMenu }) => {
   useSocketSync({
     account_removed: () => {
       disconnectSocket()
+      clearCache()
       localStorage.removeItem("token")
       dispatch(signOutSuccess())
       toast.error("Your account was removed by an administrator.")

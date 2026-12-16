@@ -7,33 +7,38 @@ import { emitTaskSync, emitUsersUpdated, getIO } from "../socket.js"
 
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find({ role: "user" }).select("-password")
+    const [users, taskCounts] = await Promise.all([
+      User.find({ role: "user" }).select("-password").lean(),
+      Task.aggregate([
+        { $unwind: "$assignedTo" },
+        {
+          $group: {
+            _id: { userId: "$assignedTo", status: "$status" },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+    ])
 
-    const userWithTaskCounts = await Promise.all(
-      users.map(async (user) => {
-        const pendingTasks = await Task.countDocuments({
-          assignedTo: user._id,
-          status: "todo",
-        })
+    const countsMap = {}
+    for (const row of taskCounts) {
+      const uid = row._id.userId?.toString()
+      if (!uid) continue
+      if (!countsMap[uid]) {
+        countsMap[uid] = { todo: 0, "in-progress": 0, done: 0 }
+      }
+      countsMap[uid][row._id.status] = row.count
+    }
 
-        const inProgressTasks = await Task.countDocuments({
-          assignedTo: user._id,
-          status: "in-progress",
-        })
-
-        const completedTasks = await Task.countDocuments({
-          assignedTo: user._id,
-          status: "done",
-        })
-
-        return {
-          ...user._doc,
-          pendingTasks,
-          inProgressTasks,
-          completedTasks,
-        }
-      })
-    )
+    const userWithTaskCounts = users.map((user) => {
+      const c = countsMap[user._id.toString()] || {}
+      return {
+        ...user,
+        pendingTasks: c.todo || 0,
+        inProgressTasks: c["in-progress"] || 0,
+        completedTasks: c.done || 0,
+      }
+    })
 
     res.status(200).json(userWithTaskCounts)
   } catch (error) {

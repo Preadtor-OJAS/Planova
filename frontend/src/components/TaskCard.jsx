@@ -39,7 +39,7 @@ const TaskCard = ({
   return (
     <div
       onClick={onClick}
-      className="group bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-[#6366F1]/50 dark:hover:border-[#6366F1]/50 hover:shadow-md transition-all cursor-pointer"
+      className="group bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-[#6366F1]/50 dark:hover:border-[#6366F1]/50 hover:shadow-md transition-[border-color,box-shadow] duration-150 cursor-pointer"
     >
       {/* Top badges */}
       <div className="flex items-center justify-between gap-2 flex-wrap">

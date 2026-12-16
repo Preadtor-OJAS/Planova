@@ -23,6 +23,7 @@ import { Input } from "./ui/Input"
 import { Button } from "./ui/Button"
 import axiosInstance from "../utils/axiosInstance"
 import { disconnectSocket } from "../utils/socket"
+import { clearCache } from "../utils/cache"
 import { signOutSuccess, updateUserProfileState } from "../redux/slice/userSlice"
 
 const Navbar = ({ activeMenu, onOpenMobileMenu }) => {
@@ -136,6 +137,7 @@ const Navbar = ({ activeMenu, onOpenMobileMenu }) => {
       console.error(err)
     } finally {
       disconnectSocket()
+      clearCache()
       localStorage.removeItem("token")
       dispatch(signOutSuccess())
       navigate("/login")

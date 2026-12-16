@@ -21,6 +21,7 @@ import { removeTaskFromColumns, upsertTaskInColumns } from "../../utils/helper"
 import { Button } from "../../components/ui/Button"
 import { Input, Select } from "../../components/ui/Input"
 import { BoardSkeleton } from "../../components/ui/Skeleton"
+import { getCached, setCached } from "../../utils/cache"
 
 const COLUMNS = [{ id: "todo" }, { id: "in-progress" }, { id: "done" }]
 
@@ -48,8 +49,11 @@ const DraggableTask = ({ item, onOpen }) => {
 }
 
 const ManageTasks = () => {
-  const [tasks, setTasks] = useState({ todo: [], "in-progress": [], done: [] })
-  const [loading, setLoading] = useState(true)
+  const cached = getCached("admin-tasks")
+  const [tasks, setTasks] = useState(
+    cached || { todo: [], "in-progress": [], done: [] }
+  )
+  const [loading, setLoading] = useState(!cached)
   const [search, setSearch] = useState("")
   const [priorityFilter, setPriorityFilter] = useState("all")
   const [selectedTaskId, setSelectedTaskId] = useState(null)
@@ -70,6 +74,7 @@ const ManageTasks = () => {
       data.forEach((task) => {
         if (grouped[task.status]) grouped[task.status].push(task)
       })
+      setCached("admin-tasks", grouped)
       setTasks(grouped)
     } catch (err) {
       console.error(err)
@@ -80,7 +85,7 @@ const ManageTasks = () => {
   }
 
   useEffect(() => {
-    getAllTasks(false)
+    getAllTasks(Boolean(cached))
   }, [])
 
   useSocketSync({
